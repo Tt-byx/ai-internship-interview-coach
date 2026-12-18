@@ -1,0 +1,55 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Internship Interview Coach</title>
+<style>body{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;line-height:1.6}
+textarea{width:100%;min-height:110px}button{padding:8px 18px;margin:8px 8px 8px 0;cursor:pointer}
+#badge{display:inline-block;background:#111;color:#7ee787;padding:2px 10px;border-radius:12px;font-family:monospace;font-size:13px}
+pre{white-space:pre-wrap;background:#f6f6f6;padding:12px;border-radius:8px}.card{border:1px solid #ddd;border-radius:8px;padding:10px;margin:8px 0}</style></head>
+<body><h1>🎄 AI Internship Interview Coach</h1>
+<p><button onclick="toggleLang()" id="langBtn">EN / 中文</button> <span id="badge">model: — | latency: — | tok/s: —</span></p>
+<h3 id="h1">1. 粘贴 JD 和简历</h3>
+<textarea id="jd" placeholder="岗位 JD…">AI 应用开发实习生：熟悉大模型 API 调用、Prompt 设计，有完整项目经验，能讲清技术取舍与效果评估。</textarea>
+<textarea id="resume" placeholder="你的简历 / 项目经历…">闪记 FlashNote：Android 原生记账 App（Kotlin/Compose/Room）+ 自托管 Spring Boot 后端 + 内置 AI Agent，主张“数字由代码算出，AI 只负责解释”；v1.41，19/19 单测通过，演示数据、无真实用户规模。</textarea>
+<button id="bq" onclick="run('questions')">生成 8 道面试题</button>
+<pre id="questions">题目会显示在这里</pre>
+<h3 id="h2">2. 选一题作答，AI 打分</h3>
+<textarea id="question" placeholder="把要练的题目粘到这里" style="min-height:50px"></textarea>
+<textarea id="answer" placeholder="你的回答（建议出声练一遍再打字）"></textarea>
+<button id="bs" onclick="run('score')">打分反馈</button>
+<pre id="score">反馈会显示在这里</pre>
+<h3 id="h3">3. 投递进度板（示例数据，存本地浏览器）</h3><div id="board"></div>
+<script src="engine.js"></script>
+<script>
+async function run(mode){
+  const body={mode,jd:jd.value,resume:resume.value,question:question.value,answer:answer.value};
+  const el=document.getElementById(mode); el.textContent='思考中…';
+  try{ const r=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json(); if(d.error) throw new Error(d.error);
+    el.textContent=d.text;
+    badge.textContent=`${d.model} | ${d.latencyMs}ms | ${d.tokPerSec} tok/s`+(d.local?' | LOCAL':'');
+  }catch(e){ // Static hosting (e.g. GitHub Pages) has no /api — run the same local engine in-browser.
+    const t0=performance.now();
+    el.textContent = mode==='score' ? localScore(body.answer) : localQuestions(body.jd, body.resume);
+    badge.textContent='LOCAL rule engine | '+Math.round(performance.now()-t0)+'ms | 0 tok/s | LOCAL';
+  }
+}
+// Demo seed only — do NOT put real applications in the public repo; edit locally.
+const seed=[{company:'示例公司 A',role:'AI 应用开发实习生',stage:'面试中',next:'模拟面试'},
+{company:'示例公司 B',role:'Java 开发实习生',stage:'筛选中',next:'查官网进度'},
+{company:'示例公司 C',role:'Web 前端实习生',stage:'已结束',next:'—'}];
+let cards=JSON.parse(localStorage.getItem('board')||'null')||seed;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(){board.innerHTML=cards.map((c,i)=>`<div class="card"><b>${esc(c.company)}</b> · ${esc(c.role)} · ${esc(c.stage)} · 下一步：${esc(c.next)}
+ <button onclick="advance(${i})">推进阶段</button></div>`).join('');localStorage.setItem('board',JSON.stringify(cards));}
+const stages=['筛选中','笔试','面试中','Offer','已结束'];
+function advance(i){const n=stages.indexOf(cards[i].stage);cards[i].stage=stages[Math.min(n+1,stages.length-1)];render();}
+render();
+// EN toggle so Merry Shipmas testers can try it and leave the 2 feedbacks the 2/2/1 gate needs.
+let lang='zh';
+const T={en:{h1:'1. Paste a JD + your resume',h2:'2. Pick a question, answer, get scored',h3:'3. Application tracker (demo data, stored locally)',bq:'Generate 8 questions',bs:'Score my answer',
+jd:'AI application intern: LLM API integration, prompt design, a shipped project you can explain end to end.',
+resume:'FlashNote: native Android bookkeeping app (Kotlin/Compose/Room) + self-hosted Spring Boot backend + built-in AI agent. Principle: numbers are computed by code, AI only explains. v1.41, 19/19 unit tests, demo data, no real user scale yet.'},
+zh:{h1:'1. 粘贴 JD 和简历',h2:'2. 选一题作答，AI 打分',h3:'3. 投递进度板（示例数据，存本地浏览器）',bq:'生成 8 道面试题',bs:'打分反馈',
+jd:'AI 应用开发实习生：熟悉大模型 API 调用、Prompt 设计，有完整项目经验，能讲清技术取舍与效果评估。',
+resume:'闪记 FlashNote：Android 原生记账 App（Kotlin/Compose/Room）+ 自托管 Spring Boot 后端 + 内置 AI Agent，主张“数字由代码算出，AI 只负责解释”；v1.41，19/19 单测通过，演示数据、无真实用户规模。'}};
+function toggleLang(){lang=lang==='zh'?'en':'zh';const t=T[lang];h1.textContent=t.h1;h2.textContent=t.h2;h3.textContent=t.h3;bq.textContent=t.bq;bs.textContent=t.bs;jd.value=t.jd;resume.value=t.resume;}
+</script></body></html>
